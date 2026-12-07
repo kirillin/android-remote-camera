@@ -10,6 +10,7 @@ import android.hardware.Camera;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -17,11 +18,13 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public final class CameraController implements Camera.PreviewCallback {
     private final Object frameLock = new Object();
+    private final Object streamLock = new Object();
     private final ReentrantLock cameraLock = new ReentrantLock();
     private Camera camera;
     private android.graphics.SurfaceTexture previewTexture;
     private volatile boolean streaming;
     private volatile boolean previewRunning;
+    private int streamClients = 0;
     private byte[] latestJpeg;
     private long latestSequence;
     private int previewWidth;
@@ -44,6 +47,35 @@ public final class CameraController implements Camera.PreviewCallback {
         }
     }
 
+    public void addStreamClient() throws IOException {
+        synchronized (streamLock) {
+            streamClients++;
+            if (streamClients == 1) {
+                setStreaming(true);
+            }
+        }
+    }
+
+    public void removeStreamClient() {
+        synchronized (streamLock) {
+            streamClients--;
+            if (streamClients <= 0) {
+                streamClients = 0;
+                try {
+                    setStreaming(false);
+                } catch (IOException error) {
+                    lastError = error.getMessage();
+                }
+            }
+        }
+    }
+
+    public int streamClientCount() {
+        synchronized (streamLock) {
+            return streamClients;
+        }
+    }
+
     public Frame awaitFrame(long afterSequence, long timeoutMillis) throws InterruptedException {
         synchronized (frameLock) {
             long deadline = System.currentTimeMillis() + timeoutMillis;
@@ -55,6 +87,15 @@ public final class CameraController implements Camera.PreviewCallback {
                 frameLock.wait(remaining);
             }
             return new Frame(latestJpeg, latestSequence);
+        }
+    }
+
+    public byte[] latestFrame() {
+        synchronized (frameLock) {
+            if (latestJpeg == null) {
+                return null;
+            }
+            return Arrays.copyOf(latestJpeg, latestJpeg.length);
         }
     }
 

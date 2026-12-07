@@ -146,9 +146,21 @@ public final class CameraService extends Service {
         serverError = error;
     }
 
+    public void addStreamClient() throws IOException {
+        controller.setQuality(settings.quality());
+        controller.addStreamClient();
+    }
+
+    public void removeStreamClient() {
+        controller.removeStreamClient();
+    }
+
     public byte[] captureAndSave() throws IOException {
         controller.setQuality(settings.quality());
-        byte[] jpeg = controller.captureStill();
+        byte[] jpeg = controller.latestFrame();
+        if (jpeg == null) {
+            jpeg = controller.captureStill();
+        }
         photoStore.save(jpeg, settings.limitMb());
         return jpeg;
     }

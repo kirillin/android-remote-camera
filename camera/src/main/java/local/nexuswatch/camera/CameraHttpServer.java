@@ -14,12 +14,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
-
 public final class CameraHttpServer {
     private static final String BOUNDARY = "nexusframe";
     private final CameraService service;
-    private final AtomicBoolean streamActive = new AtomicBoolean(false);
     private volatile boolean running;
     private ServerSocket serverSocket;
     private Thread acceptThread;
@@ -185,13 +182,13 @@ public final class CameraHttpServer {
     }
 
     private void stream(Socket socket) throws IOException {
-        if (!streamActive.compareAndSet(false, true)) {
-            send(socket, 409, "application/json", bytes("{\"error\":\"stream already active\"}"));
+        try {
+            service.addStreamClient();
+        } catch (IOException error) {
+            send(socket, 500, "application/json", bytes("{\"error\":" + jsonString(error.getMessage()) + "}"));
             return;
         }
         try {
-            service.controller().setQuality(service.settings().quality());
-            service.controller().setStreaming(true);
             socket.setSoTimeout(0);
             OutputStream output = socket.getOutputStream();
             writeRaw(output, "HTTP/1.1 200 OK\r\n");
@@ -222,11 +219,7 @@ public final class CameraHttpServer {
         } catch (IOException error) {
             throw error;
         } finally {
-            streamActive.set(false);
-            try {
-                service.controller().setStreaming(false);
-            } catch (IOException ignored) {
-            }
+            service.removeStreamClient();
         }
     }
 
