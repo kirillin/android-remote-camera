@@ -59,7 +59,7 @@ class MjpegReader:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(6)
         sock.connect((self.host, self.port))
-        sock.settimeout(20)
+        sock.settimeout(60)
         self._socket = sock
 
         request = (
@@ -72,34 +72,26 @@ class MjpegReader:
 
         file = sock.makefile("rb")
         status = self._read_line(file)
-        if status is None or " 200 " not in status:
+        if status is None:
+            raise RuntimeError("Сервер закрыл соединение до ответа")
+        if " 200 " not in status:
             raise RuntimeError(f"Видео недоступно: {status}")
 
-        boundary: Optional[str] = None
         while True:
             line = self._read_line(file)
             if line is None:
                 raise RuntimeError("Поток прервался до тела ответа")
             if line == "":
                 break
-            lowered = line.lower()
-            if lowered.startswith("content-type:"):
-                marker = "boundary="
-                idx = line.find(marker)
-                if idx >= 0:
-                    boundary = line[idx + len(marker) :].strip()
-
-        if not boundary:
-            raise RuntimeError("Не найдена граница MJPEG")
 
         while not self._stop.is_set():
             line = self._read_line(file)
             if line is None:
                 break
-            if not line.startswith("--") or boundary not in line:
+            if not line.startswith("--"):
                 continue
 
-            length = 0
+            length = -1
             while True:
                 line = self._read_line(file)
                 if line is None:
@@ -113,14 +105,15 @@ class MjpegReader:
                     except ValueError:
                         raise RuntimeError("Некорректный Content-Length")
 
-            if length <= 0 or length > 4 * 1024 * 1024:
-                raise RuntimeError("Слишком большой или пустой кадр")
+            if length < 0:
+                raise RuntimeError("В потоке нет Content-Length")
+            if length == 0 or length > 4 * 1024 * 1024:
+                raise RuntimeError(f"Некорректный размер кадра: {length}")
 
             jpeg = file.read(length)
             if len(jpeg) != length:
                 raise RuntimeError("Поток оборвался при чтении кадра")
 
-            # CRLF after frame body
             file.read(2)
 
             image = Image.open(BytesIO(jpeg))
@@ -142,4 +135,4 @@ class MjpegReader:
                 data.extend(byte)
             if len(data) > 8192:
                 raise RuntimeError("Слишком длинная строка заголовка")
-        return data.decode("utf-8")
+        return data.decode("utf-8", errors="replace")
