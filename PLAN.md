@@ -74,14 +74,18 @@ VPN на роутере уже выбран пользователем. Каме
 Требуется Linux с X11 (или XWayland) и Docker Engine с Compose plugin.
 
 ```bash
-# Разрешить локальному root в контейнере подключаться к вашему X11-серверу.
-xhost +si:localuser:root
+# Из корня репозитория — собирает образ и запускает окно с правильным X11-cookie.
+./run.sh
+```
 
-# Собрать образ и запустить окно.
+`run.sh` генерирует временный X11-cookie в `/tmp/.docker.xauth` и запускает `docker compose up --build`. Это надёжнее, чем `xhost +`, потому что не отключает авторизацию X11 глобально. Альтернативно можно запустить вручную:
+
+```bash
+XAUTH=/tmp/.docker.xauth
+rm -f "$XAUTH"
+touch "$XAUTH"
+xauth nlist "$DISPLAY" | sed -e 's/^..../ffff/' | xauth -f "$XAUTH" nmerge -
 docker compose up --build
-
-# После работы отозвать разрешение.
-xhost -si:localuser:root
 ```
 
 Сервис `viewer` в `compose.yaml` использует `network_mode: host`, поэтому адрес Nexus в домашней сети или VPN доступен так же, как с хоста. Настройки сохраняются в именованном Docker-volume `viewer-config`, а загруженные фото — в `desktop-viewer/photos`.

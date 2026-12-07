@@ -6,10 +6,12 @@ services:
     network_mode: host
     environment:
       - DISPLAY=${DISPLAY:-:0}
+      - XAUTHORITY=/tmp/.docker.xauth
       - NEXUS_VIEWER_DOWNLOAD_DIR=/photos
       - XDG_CONFIG_HOME=/config
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /tmp/.docker.xauth:/tmp/.docker.xauth:ro
       - viewer-config:/config
       - ./desktop-viewer/photos:/photos
     stdin_open: true
