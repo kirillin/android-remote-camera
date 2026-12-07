@@ -108,9 +108,14 @@ public final class CameraHttpServer {
                 return;
             }
             route(socket, requestParts[0].toUpperCase(Locale.US), requestParts[1]);
-        } catch (IOException error) {
+        } catch (IOException | RuntimeException error) {
             try {
-                send(socket, 500, "application/json", bytes("{\"error\":" + jsonString("request failed") + "}"));
+                String message = error.getMessage();
+                if (message == null) {
+                    message = error.getClass().getSimpleName();
+                }
+                service.setServerError(message);
+                send(socket, 500, "application/json", bytes("{\"error\":" + jsonString(message) + "}"));
             } catch (IOException ignored) {
             }
         } finally {
