@@ -1,0 +1,13 @@
+.gradle/
+**/build/
+.tools/
+*.jks
+local.properties
+
+# Python desktop viewer
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+desktop-viewer/photos/
